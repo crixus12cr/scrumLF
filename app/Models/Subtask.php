@@ -2,19 +2,29 @@
 
 namespace App\Models;
 
+use App\Enums\ScrumPoint;
+use App\Enums\SubtaskStatus;
+use App\Models\Concerns\TracksTime;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Subtask extends Model
 {
     use HasFactory;
+    use TracksTime;
 
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
     protected $fillable = [
         'ticket_id',
         'title',
         'description',
+        'socialization_notes',
         'status',
         'scrum_score',
         'estimated_time_minutes',
@@ -22,100 +32,75 @@ class Subtask extends Model
         'started_at',
     ];
 
-    protected $casts = [
-        'started_at' => 'datetime',
-        'scrum_score' => 'integer',
-        'estimated_time_minutes' => 'integer',
-    ];
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => SubtaskStatus::class,
+            'scrum_score' => ScrumPoint::class,
+            'started_at' => 'datetime',
+            'estimated_time_minutes' => 'integer',
+        ];
+    }
 
-    // Relaciones
+    /**
+     * @return BelongsTo<Ticket, $this>
+     */
     public function ticket(): BelongsTo
     {
         return $this->belongsTo(Ticket::class);
     }
 
+    /**
+     * The user responsible for the subtask.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function assignedTo(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
     }
 
-    public function timeLogs(): HasMany
+    /**
+     * Plain text block for this subtask, ready to paste into Jira.
+     */
+    public function socializationText(): string
     {
-        return $this->hasMany(TimeLog::class);
-    }
+        $mark = $this->status === SubtaskStatus::Done ? '[x]' : '[ ]';
+        $points = $this->scrum_score?->value ?? 0;
 
-    // Métodos de tiempo
-    public function getTotalTimeSecondsAttribute(): int
-    {
-        return $this->timeLogs()->sum('duration_seconds') ?? 0;
-    }
+        $text = "{$mark} {$this->title} ({$points} pts) - {$this->status->label()}\n";
+        $text .= '    Estimado: '.TimeLog::formatSeconds(($this->estimated_time_minutes ?? 0) * 60);
+        $text .= ' | Real: '.TimeLog::formatSeconds($this->tracked_seconds)."\n";
 
-    public function getTotalTimeFormattedAttribute(): string
-    {
-        $seconds = $this->total_time_seconds;
-        $hours = floor($seconds / 3600);
-        $minutes = floor(($seconds % 3600) / 60);
-        $secs = $seconds % 60;
-
-        if ($hours > 0) {
-            return sprintf('%dh %02dmin %02ds', $hours, $minutes, $secs);
-        }
-
-        return sprintf('%02dmin %02ds', $minutes, $secs);
-    }
-
-    // Verificar si el cronómetro está activo
-    public function getIsTimerRunningAttribute(): bool
-    {
-        if (!$this->started_at) {
-            return false;
-        }
-
-        // Verificar si hay un TimeLog activo (sin stopped_at)
-        return $this->timeLogs()->whereNull('stopped_at')->exists();
-    }
-
-    // Método para iniciar el cronómetro
-    public function startTimer(User $user): TimeLog
-    {
-        $this->update(['started_at' => now()]);
-
-        return TimeLog::create([
-            'subtask_id' => $this->id,
-            'user_id' => $user->id,
-            'started_at' => now(),
-        ]);
-    }
-
-    // Método para detener el cronómetro
-    public function stopTimer(): void
-    {
-        $activeLog = $this->timeLogs()->whereNull('stopped_at')->first();
-
-        if ($activeLog) {
-            $activeLog->update([
-                'stopped_at' => now(),
-            ]);
-            $activeLog->calculateDuration();
-
-            // Si no hay más logs activos, actualizar started_at
-            if (!$this->timeLogs()->whereNull('stopped_at')->exists()) {
-                $this->update(['started_at' => null]);
+        foreach (preg_split('/\R/', (string) $this->socialization_notes) ?: [] as $line) {
+            if (trim($line) !== '') {
+                $text .= '    '.$line."\n";
             }
         }
+
+        return $text;
     }
 
-    // Scope para filtrar por usuario asignado
-    public function scopeAssignedToUser($query, $userId)
+    /**
+     * @param  Builder<Subtask>  $query
+     * @return Builder<Subtask>
+     */
+    public function scopeAssignedToUser(Builder $query, int $userId): Builder
     {
         return $query->where('assigned_to', $userId);
     }
 
-    // Scope para obtener subtareas con cronómetro activo
-    public function scopeWithActiveTimer($query)
+    /**
+     * @param  Builder<Subtask>  $query
+     * @return Builder<Subtask>
+     */
+    public function scopeWithStatus(Builder $query, SubtaskStatus $status): Builder
     {
-        return $query->whereHas('timeLogs', function ($q) {
-            $q->whereNull('stopped_at');
-        });
+        return $query->where('status', $status);
     }
 }

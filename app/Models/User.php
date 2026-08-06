@@ -3,10 +3,11 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
@@ -24,7 +25,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'is_admin', // Para diferenciar al jefe
+        'is_admin',
     ];
 
     /**
@@ -65,61 +66,70 @@ class User extends Authenticatable
             ->implode('');
     }
 
-    // Relaciones
+    /**
+     * Tickets the user is responsible for.
+     *
+     * @return HasMany<Ticket, $this>
+     */
     public function ticketsAssigned(): HasMany
     {
         return $this->hasMany(Ticket::class, 'assigned_to');
     }
 
+    /**
+     * @return HasMany<Ticket, $this>
+     */
     public function ticketsCreated(): HasMany
     {
         return $this->hasMany(Ticket::class, 'created_by');
     }
 
+    /**
+     * @return HasMany<Subtask, $this>
+     */
     public function subtasksAssigned(): HasMany
     {
         return $this->hasMany(Subtask::class, 'assigned_to');
     }
 
+    /**
+     * @return HasMany<Reply, $this>
+     */
     public function replies(): HasMany
     {
         return $this->hasMany(Reply::class);
     }
 
+    /**
+     * @return HasMany<TimeLog, $this>
+     */
     public function timeLogs(): HasMany
     {
         return $this->hasMany(TimeLog::class);
     }
 
-    // Métodos de ayuda
-    public function getInitialsAttribute(): string
-    {
-        $words = explode(' ', $this->name);
-        $initials = '';
-
-        foreach ($words as $word) {
-            if (!empty($word)) {
-                $initials .= strtoupper($word[0]);
-            }
-        }
-
-        return $initials;
-    }
-
-    // Verificar si es administrador (jefe)
+    /**
+     * Whether the user is the lead engineer.
+     */
     public function isAdmin(): bool
     {
-        return $this->is_admin ?? false;
+        return (bool) $this->is_admin;
     }
 
-    // Scope para obtener solo administradores
-    public function scopeAdmins($query)
+    /**
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    public function scopeAdmins(Builder $query): Builder
     {
         return $query->where('is_admin', true);
     }
 
-    // Scope para obtener solo desarrolladores (no administradores)
-    public function scopeDevelopers($query)
+    /**
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    public function scopeDevelopers(Builder $query): Builder
     {
         return $query->where('is_admin', false);
     }

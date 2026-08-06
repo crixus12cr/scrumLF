@@ -14,22 +14,17 @@ return new class extends Migration
             $table->string('title');
             $table->text('description')->nullable();
             
-            // Estado
             $table->enum('status', ['pending', 'in_progress', 'done'])->default('pending');
-            
-            // Scrum y tiempos
+
             $table->unsignedSmallInteger('scrum_score')->nullable();
             $table->unsignedInteger('estimated_time_minutes')->nullable();
-            
-            // Asignación
+
             $table->foreignId('assigned_to')->nullable()->constrained('users')->nullOnDelete();
-            
-            // Para el cronómetro (saber si está corriendo)
+
             $table->timestamp('started_at')->nullable();
-            
+
             $table->timestamps();
-            
-            // Índices
+
             $table->index('status');
             $table->index('assigned_to');
             $table->index('ticket_id');

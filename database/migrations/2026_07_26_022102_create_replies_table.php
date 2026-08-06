@@ -14,8 +14,7 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->text('content');
             $table->timestamps();
-            
-            // Índices
+
             $table->index('ticket_id');
             $table->index('user_id');
             $table->index('created_at');

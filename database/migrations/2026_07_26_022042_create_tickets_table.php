@@ -13,21 +13,19 @@ return new class extends Migration
             $table->string('ticket_number')->unique();
             $table->string('title');
             $table->text('description')->nullable();
-            $table->string('jira_link');
+            $table->string('jira_link')->nullable();
             $table->enum('status', ['pending', 'in_progress', 'review', 'done'])->default('pending');
-            
-            // Asignación
+            $table->unsignedSmallInteger('scrum_score')->nullable();
+
             $table->foreignId('assigned_to')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('created_by')->constrained('users');
-            
-            // Socialización
+
             $table->text('socialization_result')->nullable();
             $table->text('socialization_decisions')->nullable();
             $table->text('socialization_observations')->nullable();
-            
+
             $table->timestamps();
-            
-            // Índices
+
             $table->index('status');
             $table->index('assigned_to');
             $table->index('ticket_number');

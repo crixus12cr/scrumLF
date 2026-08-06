@@ -2,16 +2,25 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Carbon\Carbon;
 
+/**
+ * A single work segment, always tied to either a ticket or a subtask.
+ */
 class TimeLog extends Model
 {
     use HasFactory;
 
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
     protected $fillable = [
+        'ticket_id',
         'subtask_id',
         'user_id',
         'started_at',
@@ -19,67 +28,107 @@ class TimeLog extends Model
         'duration_seconds',
     ];
 
-    protected $casts = [
-        'started_at' => 'datetime',
-        'stopped_at' => 'datetime',
-        'duration_seconds' => 'integer',
-    ];
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'started_at' => 'datetime',
+            'stopped_at' => 'datetime',
+            'duration_seconds' => 'integer',
+        ];
+    }
 
-    // Relaciones
+    /**
+     * @return BelongsTo<Ticket, $this>
+     */
+    public function ticket(): BelongsTo
+    {
+        return $this->belongsTo(Ticket::class);
+    }
+
+    /**
+     * @return BelongsTo<Subtask, $this>
+     */
     public function subtask(): BelongsTo
     {
         return $this->belongsTo(Subtask::class);
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    // Método para calcular duración automáticamente
-    public function calculateDuration(): void
+    /**
+     * Close the segment and store how long it lasted.
+     */
+    public function stop(): void
     {
-        if ($this->started_at && $this->stopped_at) {
-            $this->duration_seconds = $this->started_at->diffInSeconds($this->stopped_at);
-            $this->save();
-        }
-    }
-
-    // Método para obtener duración formateada
-    public function getDurationFormattedAttribute(): string
-    {
-        if (!$this->duration_seconds) {
-            return '00:00:00';
+        if ($this->stopped_at !== null) {
+            return;
         }
 
-        $hours = floor($this->duration_seconds / 3600);
-        $minutes = floor(($this->duration_seconds % 3600) / 60);
-        $seconds = $this->duration_seconds % 60;
+        $stoppedAt = now();
 
-        return sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
+        $this->update([
+            'stopped_at' => $stoppedAt,
+            'duration_seconds' => (int) $this->started_at->diffInSeconds($stoppedAt),
+        ]);
     }
 
-    // Scope para sesiones activas
-    public function scopeActive($query)
+    /**
+     * Seconds elapsed so far, counting an open segment up to now.
+     */
+    public function getElapsedSecondsAttribute(): int
+    {
+        if ($this->stopped_at !== null) {
+            return $this->duration_seconds ?? 0;
+        }
+
+        return (int) $this->started_at->diffInSeconds(now());
+    }
+
+    /**
+     * Close every open segment belonging to the user.
+     */
+    public static function stopRunningFor(User $user): void
+    {
+        static::query()
+            ->running()
+            ->where('user_id', $user->id)
+            ->get()
+            ->each(fn (self $log) => $log->stop());
+    }
+
+    /**
+     * Render a duration as "2h 35m".
+     */
+    public static function formatSeconds(int $seconds): string
+    {
+        return sprintf('%dh %02dm', intdiv($seconds, 3600), intdiv($seconds % 3600, 60));
+    }
+
+    /**
+     * Render a duration as "02:35:11".
+     */
+    public static function formatSecondsPrecise(int $seconds): string
+    {
+        return sprintf('%02d:%02d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60), $seconds % 60);
+    }
+
+    /**
+     * @param  Builder<TimeLog>  $query
+     * @return Builder<TimeLog>
+     */
+    public function scopeRunning(Builder $query): Builder
     {
         return $query->whereNull('stopped_at');
-    }
-
-    // Scope para sesiones completadas
-    public function scopeCompleted($query)
-    {
-        return $query->whereNotNull('stopped_at');
-    }
-
-    // Scope para filtrar por fecha
-    public function scopeForDate($query, $date)
-    {
-        return $query->whereDate('started_at', $date);
-    }
-
-    // Scope para filtrar por rango de fechas
-    public function scopeBetweenDates($query, $startDate, $endDate)
-    {
-        return $query->whereBetween('started_at', [$startDate, $endDate]);
     }
 }

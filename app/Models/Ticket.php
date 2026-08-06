@@ -2,6 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\ScrumPoint;
+use App\Enums\SubtaskStatus;
+use App\Enums\TicketStatus;
+use App\Models\Concerns\TracksTime;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,13 +15,21 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Ticket extends Model
 {
     use HasFactory;
+    use TracksTime;
 
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
     protected $fillable = [
         'ticket_number',
         'title',
         'description',
         'jira_link',
         'status',
+        'scrum_score',
+        'estimated_time_minutes',
         'assigned_to',
         'created_by',
         'socialization_result',
@@ -24,103 +37,172 @@ class Ticket extends Model
         'socialization_observations',
     ];
 
-    protected $casts = [
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
-    ];
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => TicketStatus::class,
+            'scrum_score' => ScrumPoint::class,
+            'estimated_time_minutes' => 'integer',
+        ];
+    }
 
-    // Relaciones
+    /**
+     * The user responsible for the ticket.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function assignedTo(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
     }
 
+    /**
+     * The user who created the ticket.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /**
+     * @return HasMany<Subtask, $this>
+     */
     public function subtasks(): HasMany
     {
         return $this->hasMany(Subtask::class);
     }
 
+    /**
+     * @return HasMany<Reply, $this>
+     */
     public function replies(): HasMany
     {
         return $this->hasMany(Reply::class);
     }
 
-    // Métodos de ayuda
-    public function getTotalScrumPointsAttribute(): int
+    /**
+     * Sum of the points estimated on every subtask.
+     */
+    public function getSubtaskPointsAttribute(): int
     {
-        return $this->subtasks->sum('scrum_score');
+        return $this->subtasks->sum(fn (Subtask $subtask): int => $subtask->scrum_score?->value ?? 0);
     }
 
-    public function getTotalTimeFormattedAttribute(): string
+    /**
+     * Seconds logged on the ticket itself plus every subtask.
+     */
+    public function getTotalTrackedSecondsAttribute(): int
     {
-        $totalSeconds = $this->subtasks->sum(function ($subtask) {
-            return $subtask->total_time_seconds;
-        });
+        return $this->tracked_seconds
+            + (int) $this->subtasks->sum(fn (Subtask $subtask): int => $subtask->tracked_seconds);
+    }
 
-        $hours = floor($totalSeconds / 3600);
-        $minutes = floor(($totalSeconds % 3600) / 60);
-        $seconds = $totalSeconds % 60;
+    /**
+     * Minutes estimated across every subtask.
+     */
+    public function getSubtasksEstimatedMinutesAttribute(): int
+    {
+        return (int) $this->subtasks->sum(fn (Subtask $subtask): int => $subtask->estimated_time_minutes ?? 0);
+    }
 
-        if ($hours > 0) {
-            return sprintf('%dh %02dmin %02ds', $hours, $minutes, $seconds);
+    /**
+     * Number of subtasks already finished.
+     */
+    public function getCompletedSubtasksCountAttribute(): int
+    {
+        return $this->subtasks->where('status', SubtaskStatus::Done)->count();
+    }
+
+    /**
+     * Completion percentage based on finished subtasks.
+     */
+    public function getProgressAttribute(): int
+    {
+        $total = $this->subtasks->count();
+
+        if ($total === 0) {
+            return $this->status === TicketStatus::Done ? 100 : 0;
         }
 
-        return sprintf('%02dmin %02ds', $minutes, $seconds);
+        return (int) round($this->completed_subtasks_count / $total * 100);
     }
 
-    public function getTotalTimeSecondsAttribute(): int
+    /**
+     * Whether the ticket already has a written summary.
+     */
+    public function getHasSummaryAttribute(): bool
     {
-        return $this->subtasks->sum(function ($subtask) {
-            return $subtask->total_time_seconds;
-        });
+        return filled($this->socialization_result)
+            || filled($this->socialization_decisions)
+            || filled($this->socialization_observations);
     }
 
-    // Método para generar el texto de socialización
+    /**
+     * Build the plain text summary shared with the team.
+     */
     public function generateSocializationText(): string
     {
-        $text = "TICKET: {$this->ticket_number} - {$this->title}\n";
-        $text .= str_repeat('─', 50) . "\n";
-        $text .= "SUBTAREAS REALIZADAS:\n";
+        $separator = str_repeat('─', 50);
+
+        $text = "TICKET: {$this->ticket_number} - {$this->title}\n{$separator}\n";
+        $text .= "SUBTAREAS:\n";
 
         foreach ($this->subtasks as $subtask) {
-            $status = $subtask->status === 'done' ? '✅' : '⏳';
-            $text .= "{$status} {$subtask->title} ({$subtask->scrum_score} pts) - " . ucfirst($subtask->status) . "\n";
+            $text .= $subtask->socializationText();
         }
 
-        $text .= "\nTOTAL PUNTOS: {$this->total_scrum_points} pts\n";
-        $text .= "TIEMPO TOTAL: {$this->total_time_formatted}\n";
-        $text .= str_repeat('─', 50) . "\n";
+        $text .= "\nPUNTOS DEL TICKET: ".($this->scrum_score?->value ?? 0)." pts\n";
+        $text .= "PUNTOS EN SUBTAREAS: {$this->subtask_points} pts\n";
+        $text .= 'TIEMPO ESTIMADO: '.TimeLog::formatSeconds(($this->estimated_time_minutes ?? 0) * 60)."\n";
+        $text .= 'TIEMPO REAL: '.TimeLog::formatSeconds($this->total_tracked_seconds)."\n";
+        $text .= "AVANCE: {$this->progress}%\n{$separator}\n";
 
-        if ($this->socialization_result) {
+        if (filled($this->socialization_result)) {
             $text .= "RESULTADO:\n{$this->socialization_result}\n\n";
         }
 
-        if ($this->socialization_decisions) {
+        if (filled($this->socialization_decisions)) {
             $text .= "DECISIONES:\n{$this->socialization_decisions}\n\n";
         }
 
-        if ($this->socialization_observations) {
+        if (filled($this->socialization_observations)) {
             $text .= "OBSERVACIONES:\n{$this->socialization_observations}\n";
         }
 
-        $text .= str_repeat('─', 50);
-
-        return $text;
+        return $text.$separator;
     }
 
-    // Scope para filtrar por usuario asignado
-    public function scopeAssignedToUser($query, $userId)
+    /**
+     * Generate the next sequential ticket number.
+     */
+    public static function nextTicketNumber(): string
+    {
+        $lastId = static::max('id') ?? 0;
+
+        return sprintf('TK-%04d', $lastId + 1);
+    }
+
+    /**
+     * @param  Builder<Ticket>  $query
+     * @return Builder<Ticket>
+     */
+    public function scopeAssignedToUser(Builder $query, int $userId): Builder
     {
         return $query->where('assigned_to', $userId);
     }
 
-    // Scope para filtrar por estado
-    public function scopeWithStatus($query, $status)
+    /**
+     * @param  Builder<Ticket>  $query
+     * @return Builder<Ticket>
+     */
+    public function scopeWithStatus(Builder $query, TicketStatus $status): Builder
     {
         return $query->where('status', $status);
     }
