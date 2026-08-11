@@ -24,6 +24,10 @@ trait TracksTime
      */
     public function runningTimeLogFor(User $user): ?TimeLog
     {
+        if (! $this->relationLoaded('timeLogs')) {
+            return $this->timeLogs()->running()->where('user_id', $user->id)->first();
+        }
+
         return $this->timeLogs
             ->firstWhere(fn (TimeLog $log): bool => $log->stopped_at === null && $log->user_id === $user->id);
     }
@@ -53,7 +57,7 @@ trait TracksTime
     }
 
     /**
-     * Open a new segment, closing any other stopwatch the user left running.
+     * Open a new segment for the user, unless one is already running.
      */
     public function startTimer(User $user): void
     {
@@ -61,14 +65,14 @@ trait TracksTime
             return;
         }
 
-        TimeLog::stopRunningFor($user);
-
-        $this->timeLogs()->create([
+        $log = $this->timeLogs()->create([
             'user_id' => $user->id,
             'started_at' => now(),
         ]);
 
-        $this->load('timeLogs');
+        if ($this->relationLoaded('timeLogs')) {
+            $this->timeLogs->push($log);
+        }
     }
 
     /**
@@ -77,7 +81,5 @@ trait TracksTime
     public function pauseTimer(User $user): void
     {
         $this->runningTimeLogFor($user)?->stop();
-
-        $this->load('timeLogs');
     }
 }

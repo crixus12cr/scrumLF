@@ -1,3 +1,13 @@
+@php
+    $startLabel = $wasStarted ? 'Reanudar' : 'Empezar';
+    $startHint = $openSubtasks > 0 ? $startLabel.' el ticket y su subtarea' : $startLabel;
+    $pauseHint = $openSubtasks > 0 ? 'Pausar el ticket y sus subtareas' : 'Pausar';
+    $finishHint = $openSubtasks > 0 ? 'Terminar el ticket y sus subtareas' : 'Terminar y marcar como hecho';
+    $finishConfirm = $openSubtasks > 0
+        ? "Se cerrarán {$openSubtasks} subtarea(s) pendientes junto con el ticket. ¿Continuar?"
+        : null;
+@endphp
+
 <div class="relative z-10 flex items-center gap-2">
     <div
         wire:key="clock-{{ $running ? 'run' : 'idle' }}-{{ $elapsedSeconds }}"
@@ -37,27 +47,27 @@
 
     <div class="flex items-center gap-1">
         @if ($running)
-            <flux:tooltip content="Pausar">
+            <flux:tooltip :content="$pauseHint">
                 <flux:button size="xs" variant="ghost" icon="pause" wire:click="pause">
                     @unless ($compact) Pausar @endunless
                 </flux:button>
             </flux:tooltip>
 
-            <flux:tooltip content="Terminar y marcar como hecho">
-                <flux:button size="xs" variant="ghost" icon="stop" wire:click="finish">
+            <flux:tooltip :content="$finishHint">
+                <flux:button size="xs" variant="ghost" icon="stop" wire:click="finish" :wire:confirm="$finishConfirm">
                     @unless ($compact) Terminar @endunless
                 </flux:button>
             </flux:tooltip>
         @else
-            <flux:tooltip :content="$wasStarted ? 'Reanudar' : 'Empezar'">
+            <flux:tooltip :content="$startHint">
                 <flux:button size="xs" variant="primary" icon="play" wire:click="start">
-                    @unless ($compact) {{ $wasStarted ? 'Reanudar' : 'Empezar' }} @endunless
+                    @unless ($compact) {{ $startLabel }} @endunless
                 </flux:button>
             </flux:tooltip>
 
             @if ($wasStarted)
-                <flux:tooltip content="Terminar y marcar como hecho">
-                    <flux:button size="xs" variant="ghost" icon="stop" wire:click="finish">
+                <flux:tooltip :content="$finishHint">
+                    <flux:button size="xs" variant="ghost" icon="stop" wire:click="finish" :wire:confirm="$finishConfirm">
                         @unless ($compact) Terminar @endunless
                     </flux:button>
                 </flux:tooltip>

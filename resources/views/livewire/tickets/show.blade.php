@@ -161,15 +161,19 @@
             </div>
 
             <div class="space-y-4 rounded-xl border border-zinc-200 p-6 dark:border-zinc-700">
+                @php($clientSummary = $ticket->generateClientSummary())
                 @php($socializationText = $ticket->generateSocializationText())
 
-                <div class="flex items-start justify-between gap-3">
+                <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <flux:heading size="lg">Resumen del ticket</flux:heading>
-                        <flux:subheading>Lo que se comparte con el equipo al cerrar.</flux:subheading>
+                        <flux:subheading>Una versión limpia para el cliente y otra completa para el equipo.</flux:subheading>
                     </div>
 
-                    <x-copy-button :text="$socializationText" label="Copiar para Jira" variant="filled" />
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-copy-button :text="$clientSummary" label="Copiar para el cliente" variant="filled" />
+                        <x-copy-button :text="$socializationText" label="Copiar todo" />
+                    </div>
                 </div>
 
                 @if ($canEdit)
@@ -202,9 +206,17 @@
                 <flux:separator />
 
                 <div class="space-y-2">
-                    <flux:text size="sm" class="font-medium">Lo que se copia a Jira</flux:text>
+                    <flux:text size="sm" class="font-medium">Lo que se copia para el cliente</flux:text>
 
-                    <pre class="max-h-64 overflow-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs whitespace-pre-wrap text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300">{{ $socializationText }}</pre>
+                    <pre class="max-h-64 overflow-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs whitespace-pre-wrap text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300">{{ $clientSummary }}</pre>
+
+                    <details>
+                        <summary class="cursor-pointer text-sm text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200">
+                            Ver la versión completa para el equipo
+                        </summary>
+
+                        <pre class="mt-2 max-h-64 overflow-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs whitespace-pre-wrap text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-300">{{ $socializationText }}</pre>
+                    </details>
                 </div>
             </div>
         </div>

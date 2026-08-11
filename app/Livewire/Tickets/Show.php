@@ -116,7 +116,13 @@ class Show extends Component
 
     public function render(): View
     {
-        $this->ticket->load(['assignedTo:id,name', 'createdBy:id,name', 'subtasks.timeLogs', 'timeLogs']);
+        $this->ticket->load([
+            'assignedTo:id,name',
+            'createdBy:id,name',
+            'subtasks.assignedTo:id,name',
+            'subtasks.timeLogs',
+            'timeLogs',
+        ]);
 
         return view('livewire.tickets.show', [
             'statuses' => TicketStatus::cases(),

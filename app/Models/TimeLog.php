@@ -96,14 +96,15 @@ class TimeLog extends Model
     }
 
     /**
-     * Close every open segment belonging to the user.
+     * Close every open segment of the user, keeping the clock of the given ticket.
      */
-    public static function stopRunningFor(User $user): void
+    public static function stopRunningFor(User $user, ?Ticket $except = null): void
     {
         static::query()
             ->running()
             ->where('user_id', $user->id)
             ->get()
+            ->reject(fn (self $log): bool => $except !== null && $log->ticket_id === $except->id)
             ->each(fn (self $log) => $log->stop());
     }
 

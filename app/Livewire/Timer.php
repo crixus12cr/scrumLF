@@ -2,14 +2,12 @@
 
 namespace App\Livewire;
 
-use App\Enums\SubtaskStatus;
-use App\Enums\TicketStatus;
 use App\Models\Subtask;
 use App\Models\Ticket;
 use App\Models\TimeLog;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -35,48 +33,46 @@ class Timer extends Component
     }
 
     /**
-     * Open a new segment and move the item into progress.
+     * Run the ticket clock and the subtask that carries the work.
      */
     public function start(): void
     {
         $this->authorizeTimer();
 
-        $target = $this->target();
-        $target->startTimer(Auth::user());
-
-        $this->moveToInProgress($target);
+        $this->target()->startTracking(Auth::user());
 
         $this->dispatch('timer-updated');
     }
 
     /**
-     * Close the open segment, leaving the status untouched.
+     * Stop the clocks, leaving the status untouched.
      */
     public function pause(): void
     {
         $this->authorizeTimer();
 
-        $this->target()->pauseTimer(Auth::user());
+        $this->target()->pauseTracking(Auth::user());
 
         $this->dispatch('timer-updated');
     }
 
     /**
-     * Close the open segment and mark the item as done.
+     * Stop the clocks and mark the work as done.
      */
     public function finish(): void
     {
         $this->authorizeTimer();
 
-        $target = $this->target();
-        $target->pauseTimer(Auth::user());
-
-        $target->update([
-            'status' => $target instanceof Ticket ? TicketStatus::Done : SubtaskStatus::Done,
-        ]);
+        $this->target()->finishTracking(Auth::user());
 
         $this->dispatch('timer-updated');
     }
+
+    /**
+     * Redraw when another stopwatch of the page changes the shared state.
+     */
+    #[On('timer-updated')]
+    public function sync(): void {}
 
     /**
      * The ticket or subtask being tracked.
@@ -100,30 +96,19 @@ class Timer extends Component
         $this->authorize('track', $this->subtask);
     }
 
-    /**
-     * Only pending items move forward; anything already running stays as it is.
-     */
-    private function moveToInProgress(Model $target): void
-    {
-        if ($target instanceof Ticket && $target->status === TicketStatus::Pending) {
-            $target->update(['status' => TicketStatus::InProgress]);
-        }
-
-        if ($target instanceof Subtask && $target->status === SubtaskStatus::Pending) {
-            $target->update(['status' => SubtaskStatus::InProgress]);
-        }
-    }
-
     public function render(): View
     {
         $target = $this->target();
         $target->loadMissing('timeLogs');
 
+        $elapsedSeconds = $target->tracked_seconds;
+
         return view('livewire.timer', [
             'running' => $target->isRunningFor(Auth::user()),
             'wasStarted' => $target->was_started,
-            'elapsedSeconds' => $target->tracked_seconds,
-            'elapsedLabel' => TimeLog::formatSecondsPrecise($target->tracked_seconds),
+            'elapsedSeconds' => $elapsedSeconds,
+            'elapsedLabel' => TimeLog::formatSecondsPrecise($elapsedSeconds),
+            'openSubtasks' => $this->ticket?->open_subtasks_count ?? 0,
         ]);
     }
 }

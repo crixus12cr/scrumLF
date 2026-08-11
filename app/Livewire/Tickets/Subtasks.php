@@ -8,6 +8,7 @@ use App\Models\Subtask;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Livewire\Attributes\On;
@@ -99,7 +100,8 @@ class Subtasks extends Component
     }
 
     /**
-     * Cycle the subtask through the workflow statuses.
+     * Cycle the subtask through the workflow statuses, releasing the ticket
+     * clock when the subtask is finished.
      */
     public function toggleStatus(Subtask $subtask): void
     {
@@ -111,9 +113,13 @@ class Subtasks extends Component
             SubtaskStatus::Done => SubtaskStatus::Pending,
         };
 
-        $subtask->update(['status' => $next]);
+        if ($next === SubtaskStatus::Done) {
+            $subtask->setRelation('ticket', $this->ticket)->finishTracking(Auth::user());
+        } else {
+            $subtask->update(['status' => $next]);
+        }
 
-        $this->dispatch('ticket-updated');
+        $this->dispatch('timer-updated');
     }
 
     public function delete(Subtask $subtask): void
@@ -126,12 +132,13 @@ class Subtasks extends Component
     }
 
     /**
-     * Close the form without saving.
+     * Clear the form whenever the modal is dismissed.
      */
-    public function cancel(): void
+    public function updatedShowForm(bool $value): void
     {
-        $this->resetForm();
-        $this->showForm = false;
+        if (! $value) {
+            $this->resetForm();
+        }
     }
 
     private function resetForm(): void

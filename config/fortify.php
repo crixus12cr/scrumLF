@@ -144,7 +144,7 @@ return [
     */
 
     'features' => [
-        Features::registration(),
+        // Registration stays off: the lead creates the accounts from the team page.
         Features::resetPasswords(),
         Features::emailVerification(),
         Features::twoFactorAuthentication([

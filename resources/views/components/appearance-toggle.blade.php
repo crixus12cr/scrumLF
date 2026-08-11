@@ -1,11 +1,14 @@
-<flux:radio.group
-    x-data
-    x-model="$flux.appearance"
-    variant="segmented"
-    size="sm"
-    aria-label="{{ __('Tema') }}"
+{{-- Reads the theme already applied, so "system" starts on the right side too. --}}
+<div
+    x-data="{ dark: document.documentElement.classList.contains('dark') }"
+    x-init="$watch('dark', value => $flux.appearance = value ? 'dark' : 'light')"
+    class="flex items-center gap-2"
 >
-    <flux:radio value="light" icon="sun" :label="__('Claro')" />
-    <flux:radio value="dark" icon="moon" :label="__('Oscuro')" />
-    <flux:radio value="system" icon="computer-desktop" :label="__('Sistema')" />
-</flux:radio.group>
+    <flux:icon.sun variant="micro" class="text-zinc-400 dark:text-zinc-600" />
+
+    <flux:tooltip content="{{ __('Modo oscuro') }}">
+        <flux:switch x-model="dark" :aria-label="__('Modo oscuro')" />
+    </flux:tooltip>
+
+    <flux:icon.moon variant="micro" class="text-zinc-300 dark:text-zinc-400" />
+</div>

@@ -11,73 +11,10 @@
             </flux:subheading>
         </div>
 
-        @if ($canEdit && ! $showForm)
+        @if ($canEdit)
             <flux:button size="sm" icon="plus" wire:click="create">Agregar subtarea</flux:button>
         @endif
     </div>
-
-    @if ($showForm)
-        <form wire:submit="save" class="space-y-4 rounded-lg border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-            <flux:input wire:model="title" label="Título" placeholder="¿Qué hay que hacer?" required />
-
-            <flux:textarea wire:model="description" label="Descripción" rows="3" placeholder="Detalle opcional de la subtarea." />
-
-            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <flux:select wire:model="status" label="Estado">
-                    @foreach ($statuses as $case)
-                        <flux:select.option value="{{ $case->value }}">{{ $case->label() }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-
-                <flux:field>
-                    <div class="flex items-center justify-between">
-                        <flux:label>Puntos</flux:label>
-                        <x-scrum-guide trigger="Guía" />
-                    </div>
-
-                    <flux:select wire:model="scrum_score">
-                        <flux:select.option value="">Sin estimar</flux:select.option>
-                        @foreach ($points as $point)
-                            <flux:select.option value="{{ $point->value }}">
-                                {{ $point->value }} · {{ $point->label() }}
-                            </flux:select.option>
-                        @endforeach
-                    </flux:select>
-
-                    <flux:error name="scrum_score" />
-                </flux:field>
-
-                <flux:input
-                    wire:model="estimated_time_minutes"
-                    type="number"
-                    min="1"
-                    label="Estimado (min)"
-                    placeholder="120"
-                />
-
-                <flux:select wire:model="assigned_to" label="Responsable">
-                    <flux:select.option value="">Sin asignar</flux:select.option>
-                    @foreach ($this->members as $member)
-                        <flux:select.option value="{{ $member->id }}">{{ $member->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            </div>
-
-            <flux:textarea
-                wire:model="socialization_notes"
-                label="Notas para socializar"
-                rows="3"
-                placeholder="Qué se hizo en esta subtarea. Se copia a Jira al cerrar el ticket."
-            />
-
-            <div class="flex justify-end gap-2">
-                <flux:button size="sm" variant="ghost" wire:click="cancel" type="button">Cancelar</flux:button>
-                <flux:button size="sm" variant="primary" type="submit">
-                    {{ $editingId ? 'Guardar' : 'Agregar' }}
-                </flux:button>
-            </div>
-        </form>
-    @endif
 
     @if ($this->subtasks->isEmpty())
         <flux:text class="text-zinc-500 dark:text-zinc-400">
@@ -169,7 +106,7 @@
                                 <livewire:timer :subtask="$subtask" compact :key="'timer-subtask-'.$subtask->id" />
                             @endcan
 
-                            <x-copy-button :text="$subtask->socializationText()" label="Copiar" />
+                            <x-copy-button :text="$subtask->clientSummary()" label="Copiar para el cliente" />
                         </div>
                     </div>
 
@@ -188,5 +125,80 @@
                 </div>
             @endforeach
         </div>
+    @endif
+
+    @if ($canEdit)
+        <flux:modal wire:model.self="showForm" class="md:w-2xl">
+            <form wire:submit="save" class="space-y-6">
+                <div>
+                    <flux:heading size="lg">{{ $editingId ? 'Editar subtarea' : 'Nueva subtarea' }}</flux:heading>
+                    <flux:subheading>Del ticket {{ $ticket->ticket_number }} · {{ $ticket->title }}</flux:subheading>
+                </div>
+
+                <div class="space-y-4">
+                    <flux:input wire:model="title" label="Título" placeholder="¿Qué hay que hacer?" required />
+
+                    <flux:textarea wire:model="description" label="Descripción" rows="3" placeholder="Detalle opcional de la subtarea." />
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <flux:select wire:model="status" label="Estado">
+                            @foreach ($statuses as $case)
+                                <flux:select.option value="{{ $case->value }}">{{ $case->label() }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
+
+                        <flux:field>
+                            <div class="flex items-center justify-between">
+                                <flux:label>Puntos</flux:label>
+                                <x-scrum-guide trigger="Guía" />
+                            </div>
+
+                            <flux:select wire:model="scrum_score">
+                                <flux:select.option value="">Sin estimar</flux:select.option>
+                                @foreach ($points as $point)
+                                    <flux:select.option value="{{ $point->value }}">
+                                        {{ $point->value }} · {{ $point->label() }}
+                                    </flux:select.option>
+                                @endforeach
+                            </flux:select>
+
+                            <flux:error name="scrum_score" />
+                        </flux:field>
+
+                        <flux:input
+                            wire:model="estimated_time_minutes"
+                            type="number"
+                            min="1"
+                            label="Estimado (min)"
+                            placeholder="120"
+                        />
+
+                        <flux:select wire:model="assigned_to" label="Responsable">
+                            <flux:select.option value="">Sin asignar</flux:select.option>
+                            @foreach ($this->members as $member)
+                                <flux:select.option value="{{ $member->id }}">{{ $member->name }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
+                    </div>
+
+                    <flux:textarea
+                        wire:model="socialization_notes"
+                        label="Notas para socializar"
+                        rows="3"
+                        placeholder="Qué se hizo en esta subtarea. Se copia a Jira al cerrar el ticket."
+                    />
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="ghost" type="button">Cancelar</flux:button>
+                    </flux:modal.close>
+
+                    <flux:button variant="primary" type="submit">
+                        {{ $editingId ? 'Guardar' : 'Agregar' }}
+                    </flux:button>
+                </div>
+            </form>
+        </flux:modal>
     @endif
 </div>
